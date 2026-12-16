@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>The Curious CartPole · Run Dashboard</title>
+<style>
+:root {
+  --paper: #F5F3EE;
+  --surface: #FBFAF7;
+  --ink: #1A1D21;
+  --ink-2: #474C54;
+  --ink-3: #6C717A;
+  --rule: #DCD7CC;
+  --rule-2: #E9E5DC;
+  --right: #1F4FA3;   /* push right · learned policy */
+  --left: #B3501A;    /* push left */
+  --val: #0D7565;     /* greedy validation */
+  --loss: #6A3E9E;    /* TD error */
+  --t195: #9A620F;    /* classic solve threshold */
+  --t475: #2B7646;    /* gymnasium v1 solve threshold */
+  --raw: #9DB3DA;
+  --halo: var(--paper);
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Charter, "Bitstream Charter", Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --measure: 1180px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #121416;
+    --surface: #181B1E;
+    --ink: #ECE8E0;
+    --ink-2: #BDB8AE;
+    --ink-3: #959186;
+    --rule: #30343A;
+    --rule-2: #24282D;
+    --right: #86A9F0;
+    --left: #F0915C;
+    --val: #45C2AA;
+    --loss: #B99BE8;
+    --t195: #E2AA4C;
+    --t475: #72C48F;
+    --raw: #34466B;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.55 var(--sans);
+}
+.num, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+a { color: var(--right); }
+:focus-visible { outline: 2px solid var(--right); outline-offset: 2px; border-radius: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--paper); padding: 6px 10px; z-index: 10; }
+.skip:focus { left: 8px; }
+
+.wrap { max-width: var(--measure); margin: 0 auto; padding: 0 28px; }
+
+/* ---------- top bar ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 5;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter: saturate(1.2) blur(6px);
+  border-bottom: 1px solid var(--rule);
+}
+.topbar .wrap { display: flex; align-items: center; gap: 20px; height: 46px; }
+.topbar .mark { font-family: var(--serif); font-size: 16px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; }
+.topbar .mark span { color: var(--ink-3); font-weight: 400; }
+.topbar nav { margin-left: auto; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.topbar nav a { color: var(--ink-2); text-decoration: none; font-size: 13px; padding: 6px 10px; border-radius: 4px; white-space: nowrap; }
+.topbar nav a:hover { color: var(--ink); background: var(--rule-2); }
+
+/* ---------- masthead ---------- */
+.masthead { padding: 44px 0 26px; border-bottom: 1px solid var(--rule); }
+.eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 10px; }
+h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(32px, 4.6vw, 50px); line-height: 1.05; margin: 0 0 12px; letter-spacing: -.01em; }
+.lede { max-width: 62ch; color: var(--ink-2); font-size: 16.5px; margin: 0 0 26px; }
+.ledger { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: 0; border-top: 1px solid var(--rule); }
+.ledger div { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--rule-2); }
+.ledger dt { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.ledger dd { margin: 2px 0 0; font-family: var(--mono); font-size: 13.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* ---------- sections ---------- */
+section.block { padding: 46px 0 40px; border-bottom: 1px solid var(--rule); scroll-margin-top: 54px; }
+.sec-head { display: grid; grid-template-columns: 140px 1fr; gap: 24px; margin-bottom: 24px; }
+.sec-num { font-family: var(--mono); font-size: 12px; color: var(--ink-3); padding-top: 9px; letter-spacing: .06em; }
+h2 { font-family: var(--serif); font-weight: 600; font-size: 27px; line-height: 1.15; margin: 0 0 8px; }
+.sec-head p { margin: 0; color: var(--ink-2); max-width: 70ch; }
+h3 { font-size: 13px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 12px; font-weight: 600; }
+.note { font-size: 13px; color: var(--ink-3); }
+.empty {
+  border: 1px dashed var(--rule); border-radius: 6px; padding: 22px; color: var(--ink-2);
+  background: var(--surface); font-size: 14px;
+}
+.empty strong { display: block; color: var(--ink); margin-bottom: 4px; }
+.empty code { font-family: var(--mono); font-size: 12.5px; }
+
+/* ---------- outcome ---------- */
+.outcome { display: grid; grid-template-columns: minmax(260px, 5fr) 7fr; gap: 48px; align-items: start; }
+.score { font-family: var(--serif); font-size: clamp(64px, 9vw, 112px); line-height: .9; font-weight: 600; letter-spacing: -.02em; margin: 6px 0 10px; font-variant-numeric: lining-nums tabular-nums; }
+.score .of { color: var(--ink-3); font-weight: 400; }
+.score-cap { color: var(--ink-2); margin: 0 0 4px; }
+.score-cap strong { color: var(--ink); }
+.scale { margin: 6px 0 22px; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--rule); }
+.facts div { padding: 12px 16px 0 0; }
+.facts .v { font-family: var(--mono); font-size: 22px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.facts .k { font-size: 13px; color: var(--ink-2); margin-top: 3px; }
+
+/* ---------- controls ---------- */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 0 0 12px; }
+.toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--ink-2); cursor: pointer; user-select: none; }
+.toggle input { margin: 0; accent-color: var(--ink); width: 15px; height: 15px; }
+.swatch { display: inline-block; width: 18px; height: 0; border-top: 2.5px solid currentColor; vertical-align: middle; }
+.swatch.dash { border-top-style: dashed; }
+.swatch.dot { width: 9px; height: 9px; border: 0; border-radius: 50%; background: currentColor; }
+.swatch.faint { opacity: .8; border-top-width: 1.5px; }
+label.inline, .seg-label { font-size: 13.5px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 7px; }
+select, button, input[type=range] { font: inherit; }
+select {
+  font-size: 13px; padding: 4px 26px 4px 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--surface); color: var(--ink);
+}
+.btn {
+  font-size: 13.5px; padding: 6px 12px; border-radius: 4px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px;
+}
+.btn:hover { border-color: var(--ink-3); }
+.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn.primary:hover { opacity: .9; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 5px; overflow: hidden; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { font-size: 13px; padding: 5px 11px; cursor: pointer; color: var(--ink-2); background: var(--surface); }
+.seg label + input + label, .seg input + label ~ label { border-left: 1px solid var(--rule); }
+.seg input:checked + label { background: var(--ink); color: var(--paper); }
+.seg input:focus-visible + label { outline: 2px solid var(--right); outline-offset: -2px; }
+
+/* ---------- charts ---------- */
+.chart { position: relative; width: 100%; outline: none; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart:focus-visible { outline: 2px solid var(--right); outline-offset: 4px; }
+.chart text { font-family: var(--sans); font-size: 11px; fill: var(--ink-3); }
+.chart .lbl { font-size: 11.5px; paint-order: stroke; stroke: var(--halo); stroke-width: 4px; stroke-linejoin: round; }
+.readout {
+  font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); min-height: 20px; margin: 8px 0 0;
+  font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 4px 16px;
+}
+.readout b { color: var(--ink); font-weight: 600; }
+.sub-chart { margin-top: 22px; }
+.sub-chart h3 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+.sub-chart h3 .note { text-transform: none; letter-spacing: 0; font-weight: 400; }
+details.data { margin-top: 20px; }
+details.data summary { cursor: pointer; font-size: 13.5px; color: var(--ink-2); }
+table { border-collapse: collapse; font-size: 13px; }
+table.plain { margin-top: 10px; width: 100%; max-width: 520px; }
+table.plain th, table.plain td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--rule-2); font-variant-numeric: tabular-nums; }
+table.plain th:first-child, table.plain td:first-child { text-align: left; }
+table.plain thead th { color: var(--ink-3); font-weight: 500; font-size: 12px; }
+
+/* ---------- policy ---------- */
+.policy { display: grid; grid-template-columns: 7fr 5fr; gap: 40px; align-items: start; }
+.stage { border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); overflow: hidden; }
+.stage canvas { display: block; width: 100%; height: auto; }
+.stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--rule); }
+.stage-bar .spacer { flex: 1; }
+.status { font-size: 13.5px; color: var(--ink-2); padding: 10px 12px 0; min-height: 30px; }
+.status b { color: var(--ink); }
+.status .ok { color: var(--t475); font-weight: 600; }
+.status .bad { color: var(--left); font-weight: 600; }
+.qv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 1px solid var(--rule); }
+.qv div { padding: 9px 12px; border-right: 1px solid var(--rule-2); }
+.qv div:last-child { border-right: 0; }
+.qv .k { font-size: 11.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
+.qv .v { font-family: var(--mono); font-size: 15px; font-variant-numeric: tabular-nums; }
+.adv { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 10px 12px 12px; border-top: 1px solid var(--rule); }
+.adv-q { font-size: 11.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; display: grid; gap: 2px; }
+.adv-q b { font-size: 15px; color: var(--ink-2); font-weight: 500; text-transform: none; letter-spacing: 0; }
+.adv-q.r { text-align: right; }
+.adv-q.on b { color: var(--ink); font-weight: 700; }
+.adv-track { position: relative; height: 10px; background: var(--rule-2); border-radius: 2px; }
+.adv-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.adv-zero { position: absolute; left: 50%; top: -4px; bottom: -4px; border-left: 1.5px solid var(--ink); }
+.adv-cap { text-align: center; font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+.map-wrap { position: relative; }
+.map-wrap canvas { display: block; width: 100%; height: auto; }
+.map-wrap canvas.overlay { position: absolute; inset: 0; cursor: crosshair; }
+.map-legend { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-2); margin: 8px 0 2px; }
+.map-legend .ramp { flex: 1; height: 8px; border-radius: 2px; background: linear-gradient(90deg, var(--left), var(--surface) 50%, var(--right)); border: 1px solid var(--rule); }
+.slices { display: grid; gap: 10px; margin-top: 14px; }
+.slice { display: grid; grid-template-columns: 112px 1fr 56px; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.slice output { font-family: var(--mono); text-align: right; color: var(--ink); }
+input[type=range] { width: 100%; accent-color: var(--ink); }
+
+/* ---------- experiments ---------- */
+.exps { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; }
+.heat { width: 100%; table-layout: fixed; }
+.heat th { font-weight: 500; color: var(--ink-3); font-size: 12px; padding: 6px 8px; text-align: center; }
+.heat th[scope=row] { text-align: left; padding-left: 0; width: 118px; }
+.heat th[scope=row] .sub { display: block; font-size: 11px; color: var(--ink-3); font-weight: 400; }
+.heat td { padding: 0; border: 2px solid var(--paper); }
+.heat .cell { height: 74px; display: flex; flex-direction: column; justify-content: center; align-items: center; border-radius: 3px; }
+.heat .cell .m { font-family: var(--mono); font-size: 18px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.heat .cell .s { font-family: var(--mono); font-size: 11.5px; opacity: .85; }
+.heat .cell.main { box-shadow: inset 0 0 0 2px var(--ink); }
+.arch-row { display: grid; grid-template-columns: 150px 1fr; gap: 14px; padding: 14px 0; border-top: 1px solid var(--rule-2); }
+.arch-row:first-of-type { border-top: 1px solid var(--rule); }
+.arch-name { font-weight: 600; }
+.arch-name .tag { display: block; width: fit-content; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--right); border: 1px solid currentColor; border-radius: 3px; padding: 0 5px; margin: 3px 0 2px; }
+.arch-meta { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.bars { display: grid; gap: 7px; }
+.bar-line { display: grid; grid-template-columns: 58px 1fr 92px; gap: 10px; align-items: center; font-size: 12px; color: var(--ink-3); }
+.bar-line .val { font-family: var(--mono); color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.bar-track { position: relative; height: 10px; background: var(--rule-2); border-radius: 2px; }
+.bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink-3); border-radius: 2px; }
+.bar-fill.deployed { background: var(--right); }
+.bar-err { position: absolute; top: -3px; bottom: -3px; border-left: 1.5px solid var(--ink); border-right: 1.5px solid var(--ink); }
+.bar-err::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px solid var(--ink); }
+.bar-tick { position: absolute; top: -4px; bottom: -4px; border-left: 1px dashed var(--t195); }
+.takeaway { margin: 16px 0 0; font-size: 14px; color: var(--ink-2); max-width: 60ch; }
+.seed-dot { position: absolute; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); }
+.exp-sub { margin-top: 36px; }
+.callout { border-left: 3px solid var(--t195); background: var(--surface); padding: 12px 14px; font-size: 14px; color: var(--ink-2); margin: 0 0 22px; max-width: 80ch; }
+.callout b { color: var(--ink); }
+.takeaway b { color: var(--ink); }
+
+/* ---------- footer ---------- */
+footer { padding: 30px 0 60px; color: var(--ink-3); font-size: 13px; }
+footer dl { display: grid; grid-template-columns: 170px 1fr; gap: 6px 18px; margin: 12px 0 0; }
+footer dt { color: var(--ink-3); }
+footer dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+
+@media (max-width: 960px) {
+  .outcome, .policy, .exps { grid-template-columns: 1fr; gap: 32px; }
+  .sec-head { grid-template-columns: 1fr; gap: 4px; }
+  .sec-num { padding-top: 0; }
+}
+@media (max-width: 560px) {
+  .wrap { padding: 0 16px; }
+  .topbar .mark span { display: none; }
+  .facts { grid-template-columns: 1fr; }
+  .facts div { padding: 10px 0; border-bottom: 1px solid var(--rule-2); }
+  .qv { grid-template-columns: repeat(2, 1fr); }
+  .qv div:nth-child(2) { border-right: 0; }
+  .qv div:nth-child(-n+2) { border-bottom: 1px solid var(--rule-2); }
+  .arch-row { grid-template-columns: 1fr; gap: 8px; }
+  .heat th[scope=row] { width: 84px; }
+  .heat .cell .m { font-size: 15px; }
+  footer dl { grid-template-columns: 1fr; gap: 0 0; }
+  footer dd { margin-bottom: 8px; }
+}
+@media print {
+  .topbar, .controls, .stage-bar, .slices { display: none !important; }
+  section.block { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap">
+    <div class="mark">The Curious CartPole <span>· run dashboard</span></div>
+    <nav aria-label="Sections">
+      <a href="#outcome">Outcome</a>
+      <a href="#learning">Learning</a>
+      <a href="#policy">Policy</a>
+      <a href="#experiments">Experiments</a>
+      <a href="#provenance">Provenance</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="wrap">
+    <div class="masthead">
+      <p class="eyebrow">Deep Q-Network · CartPole-v1</p>
+      <h1>The Curious CartPole</h1>
+      <p class="lede">How the deployed DQN agent learned to balance the pole, how it behaves, and how it compares with the other configurations tried. Every figure on this page is read from the saved checkpoint or the recorded experiment results.</p>
+      <dl class="ledger" id="ledger"></dl>
+    </div>
+
+    <!-- 01 OUTCOME -->
+    <section class="block" id="outcome" aria-labelledby="outcome-h">
+      <div class="sec-head">
+        <div class="sec-num">01 · OUTCOME</div>
+        <div><h2 id="outcome-h">Did the agent solve it?</h2>
+        <p>Greedy evaluation of the deployed weights (exploration switched off) on held-out test episodes whose start states were never used for training or checkpoint selection, set against a policy that picks actions at random.</p></div>
+      </div>
+      <div id="outcome-body"></div>
+    </section>
+
+    <!-- 02 LEARNING -->
+    <section class="block" id="learning" aria-labelledby="learning-h">
+      <div class="sec-head">
+        <div class="sec-num">02 · LEARNING</div>
+        <div><h2 id="learning-h">How learning unfolded</h2>
+        <p id="learning-summary"></p></div>
+      </div>
+      <div id="learning-body">
+        <div class="controls" role="group" aria-label="Chart series">
+          <label class="toggle"><input type="checkbox" data-series="raw" checked><span class="swatch faint" style="color:var(--raw)"></span>Episode return</label>
+          <label class="toggle"><input type="checkbox" data-series="mean" checked><span class="swatch" style="color:var(--right)"></span>Rolling mean</label>
+          <label class="toggle"><input type="checkbox" data-series="val" checked><span class="swatch dot" style="color:var(--val)"></span>Greedy validation</label>
+          <label class="toggle"><input type="checkbox" data-series="eps"><span class="swatch dash" style="color:var(--ink-3)"></span>Exploration ε</label>
+          <label class="inline">Window
+            <select id="window" aria-label="Rolling mean window">
+              <option value="10">10 ep</option>
+              <option value="25" selected>25 ep</option>
+              <option value="50">50 ep</option>
+            </select>
+          </label>
+        </div>
+        <div class="chart" id="chart-main" tabindex="0" role="img" aria-describedby="readout-main"></div>
+        <div class="readout" id="readout-main" aria-live="polite"></div>
+        <p class="note" style="margin:6px 0 0">Hover the chart, or focus it and use ← → (Shift for 10 episodes, Home/End to jump).</p>
+
+        <div class="sub-chart">
+          <h3><span>Bellman TD error</span><span class="note" id="loss-note"></span></h3>
+          <div class="chart" id="chart-loss" role="img"></div>
+        </div>
+
+        <details class="data">
+          <summary>Greedy validation checkpoints as a table</summary>
+          <div id="val-table"></div>
+        </details>
+      </div>
+    </section>
+
+    <!-- 03 POLICY -->
+    <section class="block" id="policy" aria-labelledby="policy-h">
+      <div class="sec-head">
+        <div class="sec-num">03 · POLICY</div>
+        <div><h2 id="policy-h">Inside the learned policy</h2>
+        <p>The deployed network's weights are embedded in this page. The sandbox runs that network in a browser copy of the CartPole-v1 dynamics; the map beside it shows which way it pushes across pole angle and angular velocity.</p></div>
+      </div>
+      <div id="policy-body">
+        <div class="policy">
+          <div>
+            <div class="stage">
+              <canvas id="sim" width="720" height="300" role="img" aria-label="Cart-pole simulation driven by the trained network"></canvas>
+              <div class="status" id="sim-status" aria-live="polite"></div>
+              <div class="qv">
+                <div><div class="k">Step</div><div class="v" id="sv-step">0</div></div>
+                <div><div class="k">Cart x</div><div class="v" id="sv-x">0</div></div>
+                <div><div class="k">Pole θ</div><div class="v" id="sv-th">0</div></div>
+                <div><div class="k">θ̇</div><div class="v" id="sv-thd">0</div></div>
+              </div>
+              <div class="adv" id="adv">
+                <div class="adv-q"><span>Q(push left)</span><b class="num" id="q-l">–</b></div>
+                <div class="adv-mid">
+                  <div class="adv-track" role="img" id="adv-track" aria-label="Advantage"><div class="adv-fill" id="adv-fill"></div><div class="adv-zero"></div></div>
+                  <div class="adv-cap"><span id="adv-val" class="num">–</span></div>
+                </div>
+                <div class="adv-q r"><span>Q(push right)</span><b class="num" id="q-r">–</b></div>
+              </div>
+              <div class="stage-bar">
+                <button class="btn primary" id="sim-run" type="button">Run</button>
+                <button class="btn" id="sim-step" type="button">Step</button>
+                <button class="btn" id="sim-reset" type="button">New start</button>
+                <span class="spacer"></span>
+                <button class="btn" id="nudge-l" type="button" title="Add −0.6 rad/s to the pole's angular velocity">Nudge ←</button>
+                <button class="btn" id="nudge-r" type="button" title="Add +0.6 rad/s to the pole's angular velocity">Nudge →</button>
+                <label class="inline">Speed
+                  <select id="sim-speed" aria-label="Simulation speed">
+                    <option value="1">1×</option>
+                    <option value="2" selected>2×</option>
+                    <option value="5">5×</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <p class="note">Starts are drawn uniformly from ±0.05 like <span class="mono">env.reset()</span>, but not from the notebook's seeds, so episodes here are not the evaluation episodes. Nudges are disturbances the agent never saw in training.</p>
+          </div>
+          <div>
+            <h3>Decision map · θ × θ̇</h3>
+            <div class="map-wrap">
+              <canvas id="map" width="460" height="400" role="img" aria-label="Map of the learned action across pole angle and angular velocity"></canvas>
+              <canvas id="map-overlay" class="overlay" width="460" height="400" aria-hidden="true"></canvas>
+            </div>
+            <div class="map-legend"><span>push left</span><span class="ramp" aria-hidden="true"></span><span>push right</span></div>
+            <div class="readout" id="map-readout" aria-live="polite"></div>
+            <div class="slices">
+              <div class="slice"><label for="sl-x">Cart position x</label><input id="sl-x" type="range" min="-2.4" max="2.4" step="0.1" value="0"><output for="sl-x" id="out-x">0.0</output></div>
+              <div class="slice"><label for="sl-xd">Cart velocity ẋ</label><input id="sl-xd" type="range" min="-2" max="2" step="0.1" value="0"><output for="sl-xd" id="out-xd">0.0</output></div>
+              <label class="toggle"><input type="checkbox" id="follow" checked>Follow the sandbox's x and ẋ while it runs</label>
+            </div>
+            <p class="note">Shading is Q(right) − Q(left); the dark line is where the two are equal. The trail is the sandbox episode. Click the map to start the sandbox from that θ and θ̇.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 EXPERIMENTS -->
+    <section class="block" id="experiments" aria-labelledby="exp-h">
+      <div class="sec-head">
+        <div class="sec-num">04 · EXPERIMENTS</div>
+        <div><h2 id="exp-h">How sensitive is it?</h2>
+        <p>Shorter runs testing learning rate, network width, replay capacity and topology. Every configuration was trained with several seeds and each trained agent was scored on held-out test episodes. These runs are separate from the deployed agent and use fewer episodes and faster ε decay.</p></div>
+      </div>
+      <div id="exp-callout"></div>
+      <div class="exps">
+        <div id="sweep"></div>
+        <div id="archs"></div>
+      </div>
+      <div class="exps exp-sub">
+        <div id="buffer"></div>
+        <div></div>
+      </div>
+    </section>
+
+    <footer id="provenance" aria-labelledby="prov-h">
+      <h2 id="prov-h" style="font-size:20px">Provenance</h2>
+      <dl id="prov"></dl>
+    </footer>
+  </div>
+</main>
+
+<script>
+const DATA = /*__DATA__*/null;
+</script>
+<script>
+(function () {
+  "use strict";
+  if (!DATA) {
+    document.getElementById("main").innerHTML =
+      '<div class="wrap" style="padding:60px 0"><div class="empty"><strong>No run data embedded.</strong>' +
+      'This is the dashboard template. Generate the dashboard from the project root with <code>python -m src.dashboard</code>.</div></div>';
+    return;
+  }
+
+  // ---------- helpers ----------
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const fmt = (v, d = 1) => (v == null || !isFinite(v) ? "–" : Number(v).toFixed(d));
+  const int = (v) => (v == null ? "–" : Math.round(v).toLocaleString("en-US"));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const H = DATA.history || {};
+  const R = DATA.results || {};
+  const CK = DATA.checkpoint || {};
+  const rewards = H.training_rewards || [];
+  const eps = H.epsilons || [];
+  const losses = H.losses || [];
+  const lossOff = H.loss_offset || 0;
+  const val = H.validation_rewards || [];
+  const N = rewards.length;
+  const ARCH_TOPO = { shallow: "4→128→128→2", deep: "4→256→128→64→2", wide: "4→512→2" };
+  const ARCH_NAME = { shallow: "Shallow DQN", deep: "Deep DQN", wide: "Wide DQN", standard: "Shallow DQN" };
+  const emptyBlock = (title, body) => `<div class="empty"><strong>${esc(title)}</strong>${body}</div>`;
+
+  function rolling(arr, w) {
+    const mean = new Array(arr.length).fill(null), sd = new Array(arr.length).fill(null);
+    let s = 0, s2 = 0;
+    for (let i = 0; i < arr.length; i++) {
+      s += arr[i]; s2 += arr[i] * arr[i];
+      if (i >= w) { s -= arr[i - w]; s2 -= arr[i - w] * arr[i - w]; }
+      if (i >= w - 1) { const m = s / w; mean[i] = m; sd[i] = Math.sqrt(Math.max(s2 / w - m * m, 0)); }
+    }
+    return { mean, sd };
+  }
+
+  // ---------- derived facts ----------
+  const firstCeil = val.find(([, s]) => s >= 500);
+  const firstCeilEp = firstCeil ? firstCeil[0] : null;
+  const deployedEp = H.deployed_episode;
+  const afterCeil = firstCeilEp == null ? [] : val.filter(([e]) => e > firstCeilEp);
+  const worstAfter = afterCeil.reduce((m, v) => (m == null || v[1] < m[1] ? v : m), null);
+  const ceilingEpisodes = rewards.filter((r) => r >= 500).length;
+  const first195 = val.find(([, s]) => s >= 195);
+
+  // ---------- ledger ----------
+  (function ledger() {
+    const topo = (CK.topology || []).join("→") || ARCH_TOPO[CK.arch] || "–";
+    const items = [
+      ["Environment", "CartPole-v1"],
+      ["Network", `${ARCH_NAME[CK.arch] || CK.arch} · ${topo}`],
+      ["Parameters", int(CK.params)],
+      ["Training", N ? `${int(N)} episodes` : "–"],
+      ["Deployed weights", deployedEp != null ? `episode ${deployedEp}` : "–"],
+      ["Checkpoint", CK.file ? `${CK.file}${CK.sha256 ? " · " + CK.sha256.slice(0, 8) : ""}` : "–"],
+    ];
+    $("#ledger").innerHTML = items.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
+  })();
+
+  // ---------- 01 outcome ----------
+  (function outcome() {
+    const fe = R.final_evaluation, rb = R.random_baseline;
+    const host = $("#outcome-body");
+    if (!fe) {
+      host.innerHTML = emptyBlock("No final evaluation recorded.",
+        "Generate the dashboard with <code>python -m src.dashboard</code>, which evaluates the saved checkpoint.");
+      return;
+    }
+    const ratio = rb && rb.mean > 0 ? fe.mean / rb.mean : null;
+    const spread = fe.std > 0 ? ` ± ${fmt(fe.std)}` : " ± 0.0";
+    host.innerHTML = `
+      <div class="outcome">
+        <div>
+          <div class="score num" aria-label="Mean greedy return ${fmt(fe.mean)} out of 500">${fe.mean >= 499.95 ? "500" : fmt(fe.mean)}<span class="of">/500</span></div>
+          <p class="score-cap"><strong>Mean greedy return${spread}</strong> over ${int(fe.n)} held-out test episodes, ε = 0.</p>
+          <p class="score-cap">${fmt(fe.success_rate * 100, 0)}% reached the 500-step limit · min ${int(fe.min)}, max ${int(fe.max)}.</p>
+        </div>
+        <div>
+          <h3>Return on the 0–500 scale</h3>
+          <div class="scale" id="scale"></div>
+          <div class="facts">
+            <div><div class="v">${ratio ? fmt(ratio, 0) + "×" : "–"}</div><div class="k">the random policy's mean${rb ? ` (${fmt(rb.mean)} ± ${fmt(rb.std)}, ${int(rb.n)} ep)` : ""}</div></div>
+            <div><div class="v">${firstCeilEp != null ? "ep " + firstCeilEp : "–"}</div><div class="k">first greedy check at 500${first195 ? ` · first ≥ 195 at ep ${first195[0]}` : ""}</div></div>
+            <div><div class="v">${int(ceilingEpisodes)}</div><div class="k">training episodes (with exploration) that reached 500</div></div>
+          </div>
+        </div>
+      </div>`;
+    drawScale(fe, rb);
+  })();
+
+  function drawScale(fe, rb) {
+    const el = $("#scale");
+    const render = () => {
+      const W = el.clientWidth || 600, h = 92, l = 6, r = 10, y = 46;
+      const x = (v) => l + (v / 500) * (W - l - r);
+      let s = `<svg viewBox="0 0 ${W} ${h}" height="${h}" role="img" aria-label="Scale from 0 to 500 comparing the random baseline${rb ? " (" + fmt(rb.mean) + ")" : ""} with the trained agent (${fmt(fe.mean)}), with solve thresholds at 195 and 475">`;
+      s += `<line x1="${x(0)}" x2="${x(500)}" y1="${y}" y2="${y}" stroke="${css("--rule")}" stroke-width="8" stroke-linecap="round"/>`;
+      s += `<line x1="${x(0)}" x2="${x(fe.mean)}" y1="${y}" y2="${y}" stroke="${css("--right")}" stroke-width="8" stroke-linecap="round"/>`;
+      [[195, "--t195", "195 classic"], [475, "--t475", "475 v1 solve"]].forEach(([v, c, t]) => {
+        s += `<line x1="${x(v)}" x2="${x(v)}" y1="${y - 14}" y2="${y + 14}" stroke="${css(c)}" stroke-width="1.5" stroke-dasharray="3 2"/>`;
+        s += `<text x="${x(v)}" y="${y + 30}" text-anchor="middle" font-size="11" fill="${css("--ink-3")}" font-family="${css("--sans")}">${t}</text>`;
+      });
+      if (rb) {
+        const lo = Math.max(rb.mean - rb.std, 0), hi = rb.mean + rb.std;
+        s += `<rect x="${x(lo)}" y="${y - 9}" width="${Math.max(x(hi) - x(lo), 2)}" height="18" fill="${css("--left")}" opacity=".22"/>`;
+        s += `<circle cx="${x(rb.mean)}" cy="${y}" r="6" fill="${css("--surface")}" stroke="${css("--left")}" stroke-width="2.5"/>`;
+        s += `<text x="${x(lo)}" y="${y - 18}" font-size="11.5" fill="${css("--ink-2")}" font-family="${css("--sans")}">random ${fmt(rb.mean)}</text>`;
+      }
+      s += `<circle cx="${x(fe.mean)}" cy="${y}" r="7" fill="${css("--right")}" stroke="${css("--paper")}" stroke-width="2"/>`;
+      s += `<text x="${x(fe.mean)}" y="${y - 18}" text-anchor="end" font-size="11.5" fill="${css("--ink")}" font-weight="600" font-family="${css("--sans")}">trained ${fmt(fe.mean)}</text>`;
+      s += `<text x="${x(0)}" y="${y + 30}" font-size="11" fill="${css("--ink-3")}" font-family="${css("--mono")}">0</text>`;
+      s += `</svg>`;
+      el.innerHTML = s;
+    };
+    render();
+    onResize(el, render);
+  }
+
+  // ---------- resize helper ----------
+  function onResize(el, fn) {
+    let last = el.clientWidth, t;
+    new ResizeObserver(() => {
+      if (el.clientWidth === last) return;
+      last = el.clientWidth; clearTimeout(t); t = setTimeout(fn, 60);
+    }).observe(el);
+  }
+  const schemeMQ = window.matchMedia("(prefers-color-scheme: dark)");
+  const redrawers = [];
+  schemeMQ.addEventListener && schemeMQ.addEventListener("change", () => redrawers.forEach((f) => f()));
+
+  // ---------- 02 learning ----------
+  const learn = { cursor: null, show: { raw: true, mean: true, val: true, eps: false }, w: 25 };
+  (function learning() {
+    if (!N) {
+      $("#learning-body").innerHTML = emptyBlock("No training history in this checkpoint.",
+        "The checkpoint was saved without a <code>history</code> dict. Retrain with <code>train_dqn()</code> and save with <code>save_model()</code>.");
+      $("#learning-summary").textContent = "";
+      return;
+    }
+    let sum = `${int(N)} training episodes with ε decaying from ${fmt(eps[0], 2)} to ${fmt(eps[eps.length - 1], 3)}, and a greedy validation check every ${val.length > 1 ? val[1][0] - val[0][0] : "–"} episodes.`;
+    if (firstCeilEp != null) {
+      sum += ` Validation first reached 500 at episode ${firstCeilEp}`;
+      if (worstAfter && worstAfter[1] < 195) {
+        const recovered = val.some(([e, s]) => e > worstAfter[0] && s >= 475);
+        const lastV = val[val.length - 1];
+        sum += `, then fell to ${fmt(worstAfter[1])} at episode ${worstAfter[0]}`;
+        const lastNote = lastV[0] !== worstAfter[0] ? ` (last check: ${fmt(lastV[1])} at episode ${lastV[0]})` : "";
+        sum += recovered ? " before recovering" : ` and did not return above 475 by the end of training${lastNote}. Training was unstable; the deployed agent is good because the best-validated weights were kept`;
+      }
+      sum += ".";
+    }
+    if (deployedEp != null) sum += ` The trainer keeps weights whenever validation ties or beats the best score so far, so the saved model is the episode ${deployedEp} snapshot. Validation uses the same ${H.val_episodes || 10} fixed start states at every check.`;
+    $("#learning-summary").textContent = sum;
+
+    document.querySelectorAll("[data-series]").forEach((cb) => {
+      cb.checked = learn.show[cb.dataset.series];
+      cb.addEventListener("change", () => { learn.show[cb.dataset.series] = cb.checked; drawMain(); });
+    });
+    $("#window").addEventListener("change", (e) => { learn.w = +e.target.value; drawMain(); });
+
+    // validation table
+    $("#val-table").innerHTML = `<table class="plain"><thead><tr><th scope="col">Episode</th><th scope="col">Greedy return (mean)</th><th scope="col">ε at check</th><th scope="col">Note</th></tr></thead><tbody>${
+      val.map(([e, s]) => `<tr><td class="num">${e}</td><td class="num">${fmt(s)}</td><td class="num">${fmt(eps[e], 3)}</td><td>${e === deployedEp ? "deployed weights" : e === firstCeilEp ? "first 500" : ""}</td></tr>`).join("")
+    }</tbody></table>`;
+
+    const main = $("#chart-main");
+    main.setAttribute("aria-label", `Training curve over ${N} episodes. ${sum}`);
+    drawMain(); drawLoss();
+    onResize(main, () => { drawMain(); drawLoss(); });
+    redrawers.push(drawMain, drawLoss);
+
+    const setFromPointer = (el, ev) => {
+      const svg = el.querySelector("svg"); if (!svg) return;
+      const m = el._m, rect = svg.getBoundingClientRect();
+      const px = ((ev.clientX - rect.left) / rect.width) * m.W;
+      learn.cursor = clamp(Math.round(m.xi(px)), 0, N - 1);
+      updateCursor();
+    };
+    [main, $("#chart-loss")].forEach((el) => {
+      el.addEventListener("pointermove", (ev) => setFromPointer(el, ev));
+      el.addEventListener("pointerdown", (ev) => setFromPointer(el, ev));
+    });
+    main.addEventListener("keydown", (ev) => {
+      const step = ev.shiftKey ? 10 : 1;
+      let c = learn.cursor == null ? N - 1 : learn.cursor;
+      if (ev.key === "ArrowRight") c += step;
+      else if (ev.key === "ArrowLeft") c -= step;
+      else if (ev.key === "Home") c = 0;
+      else if (ev.key === "End") c = N - 1;
+      else return;
+      ev.preventDefault();
+      learn.cursor = clamp(c, 0, N - 1);
+      updateCursor();
+    });
+    main.addEventListener("focus", () => { if (learn.cursor == null) { learn.cursor = N - 1; updateCursor(); } });
+    learn.cursor = null; renderReadout(N - 1, true);
+  })();
+
+  function frame(el, Hh, m) {
+    const W = Math.max(el.clientWidth, 300);
+    const g = { W, H: Hh, l: m.l, r: m.r, t: m.t, b: m.b };
+    g.x = (i) => g.l + (i / Math.max(N - 1, 1)) * (W - g.l - g.r);
+    g.xi = (px) => ((px - g.l) / (W - g.l - g.r)) * (N - 1);
+    return g;
+  }
+  function pathOf(pts) {
+    let d = "", pen = false;
+    for (const p of pts) {
+      if (p == null || p[1] == null) { pen = false; continue; }
+      d += (pen ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1);
+      pen = true;
+    }
+    return d;
+  }
+  function xAxis(g) {
+    let s = "";
+    const step = N > 600 ? 200 : 100;
+    for (let e = 0; e <= N; e += step) {
+      const xx = g.x(Math.min(e, N - 1));
+      s += `<text x="${xx}" y="${g.H - g.b + 18}" text-anchor="middle">${e}</text>`;
+    }
+    return s;
+  }
+
+  function drawMain() {
+    const el = $("#chart-main"); if (!N) return;
+    const narrow = el.clientWidth < 560;
+    const g = frame(el, narrow ? 270 : 340, { l: 38, r: learn.show.eps ? 38 : 14, t: 18, b: 30 });
+    el._m = g;
+    const y = (v) => g.t + (1 - v / 500) * (g.H - g.t - g.b);
+    const ye = (v) => g.t + (1 - v) * (g.H - g.t - g.b);
+    g.y = y; g.ye = ye;
+    const C = { rule: css("--rule"), rule2: css("--rule-2"), right: css("--right"), raw: css("--raw"), val: css("--val"), ink3: css("--ink-3"), t195: css("--t195"), t475: css("--t475"), paper: css("--paper"), ink: css("--ink"), ink2: css("--ink-2") };
+    let s = `<svg viewBox="0 0 ${g.W} ${g.H}" height="${g.H}" aria-hidden="true">`;
+    for (let v = 0; v <= 500; v += 100) {
+      s += `<line x1="${g.l}" x2="${g.W - g.r}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? C.rule : C.rule2}"/>`;
+      s += `<text x="${g.l - 8}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`;
+    }
+    s += xAxis(g);
+    s += `<text x="${g.W - g.r}" y="${g.H - 2}" text-anchor="end">episode</text>`;
+    // thresholds
+    s += `<line x1="${g.l}" x2="${g.W - g.r}" y1="${y(195)}" y2="${y(195)}" stroke="${C.t195}" stroke-dasharray="5 4" stroke-width="1.2"/>`;
+    s += `<text class="lbl" x="${g.l + 6}" y="${y(195) - 5}" style="fill:${C.t195}">195 · classic solve</text>`;
+    s += `<line x1="${g.l}" x2="${g.W - g.r}" y1="${y(475)}" y2="${y(475)}" stroke="${C.t475}" stroke-dasharray="2 3" stroke-width="1.4"/>`;
+    s += `<text class="lbl" x="${g.l + 6}" y="${y(475) - 5}" style="fill:${C.t475}">475 · v1 solve</text>`;
+
+    if (learn.show.eps && eps.length) {
+      for (const v of [0, 0.5, 1]) s += `<text x="${g.W - g.r + 8}" y="${ye(v) + 3.5}">${v}</text>`;
+      s += `<path d="${pathOf(eps.map((v, i) => [g.x(i), ye(v)]))}" fill="none" stroke="${C.ink3}" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+      s += `<text class="lbl" x="${g.x(Math.min(30, N - 1))}" y="${ye(eps[Math.min(30, N - 1)]) - 8}">ε</text>`;
+    }
+    const roll = rolling(rewards, learn.w);
+    learn.roll = roll;
+    if (learn.show.mean) {
+      const band = [];
+      for (let i = 0; i < N; i++) if (roll.mean[i] != null) band.push([g.x(i), y(clamp(roll.mean[i] + roll.sd[i], 0, 500))]);
+      for (let i = N - 1; i >= 0; i--) if (roll.mean[i] != null) band.push([g.x(i), y(clamp(roll.mean[i] - roll.sd[i], 0, 500))]);
+      if (band.length) s += `<path d="${pathOf(band)}Z" fill="${C.right}" opacity=".08"/>`;
+    }
+    if (learn.show.raw) s += `<path d="${pathOf(rewards.map((v, i) => [g.x(i), y(v)]))}" fill="none" stroke="${C.raw}" stroke-width="1" opacity=".85"/>`;
+    if (learn.show.mean) s += `<path d="${pathOf(roll.mean.map((v, i) => (v == null ? null : [g.x(i), y(v)])))}" fill="none" stroke="${C.right}" stroke-width="2.2" stroke-linejoin="round"/>`;
+    if (learn.show.val && val.length) {
+      s += `<path d="${pathOf(val.map(([e, v]) => [g.x(e), y(v)]))}" fill="none" stroke="${C.val}" stroke-width="1.6"/>`;
+      for (const [e, v] of val) s += `<circle cx="${g.x(e)}" cy="${y(v)}" r="3.6" fill="${C.val}" stroke="${C.paper}" stroke-width="1.5"/>`;
+      if (deployedEp != null) {
+        const dv = val.find(([e]) => e === deployedEp);
+        if (dv) {
+          s += `<circle cx="${g.x(deployedEp)}" cy="${y(dv[1])}" r="8" fill="none" stroke="${C.ink}" stroke-width="1.5"/>`;
+          s += `<text class="lbl" x="${g.x(deployedEp) - 12}" y="${y(dv[1]) + 20}" text-anchor="end" style="fill:${C.ink}">deployed</text>`;
+        }
+      }
+      if (firstCeilEp != null && firstCeilEp !== deployedEp) {
+        s += `<text class="lbl" x="${g.x(firstCeilEp) - 10}" y="${y(500) + 4}" text-anchor="end" style="fill:${C.val}">first 500 · ep ${firstCeilEp}</text>`;
+      }
+    }
+    s += `<g id="cur-main" style="display:none"><line y1="${g.t}" y2="${g.H - g.b}" stroke="${C.ink2}" stroke-width="1"/><circle r="4" fill="${C.right}" stroke="${C.paper}" stroke-width="1.5" class="c-mean"/><circle r="3" fill="${C.raw}" stroke="${C.ink2}" stroke-width="1" class="c-raw"/></g>`;
+    s += `</svg>`;
+    el.innerHTML = s;
+    updateCursor();
+  }
+
+  function drawLoss() {
+    const el = $("#chart-loss");
+    if (!losses.length) { el.innerHTML = `<p class="note">No TD-loss values were logged in this checkpoint.</p>`; return; }
+    const g = frame(el, 150, { l: 38, r: 14, t: 10, b: 26 });
+    el._m = g;
+    const max = Math.max(...losses.filter((v) => v != null)) * 1.05;
+    const y = (v) => g.t + (1 - v / max) * (g.H - g.t - g.b);
+    g.y = y;
+    const sm = rolling(losses.map((v) => v || 0), 15).mean;
+    learn.lossSm = sm;
+    const C = { rule: css("--rule"), rule2: css("--rule-2"), loss: css("--loss"), ink2: css("--ink-2"), paper: css("--paper") };
+    $("#loss-note").textContent = `mean squared error per episode · 15-episode mean · logged from episode ${lossOff}, once the replay buffer held a full batch · measured against a moving target, so not a convergence measure`;
+    let s = `<svg viewBox="0 0 ${g.W} ${g.H}" height="${g.H}" aria-hidden="true">`;
+    const tick = max > 3 ? 1 : 0.5;
+    for (let v = 0; v <= max; v += tick) {
+      s += `<line x1="${g.l}" x2="${g.W - g.r}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? C.rule : C.rule2}"/>`;
+      s += `<text x="${g.l - 8}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`;
+    }
+    s += xAxis(g);
+    s += `<path d="${pathOf(losses.map((v, i) => [g.x(i + lossOff), y(v)]))}" fill="none" stroke="${C.loss}" stroke-width="1" opacity=".35"/>`;
+    s += `<path d="${pathOf(sm.map((v, i) => (v == null ? null : [g.x(i + lossOff), y(v)])))}" fill="none" stroke="${C.loss}" stroke-width="2"/>`;
+    s += `<g id="cur-loss" style="display:none"><line y1="${g.t}" y2="${g.H - g.b}" stroke="${C.ink2}" stroke-width="1"/><circle r="3.5" fill="${C.loss}" stroke="${C.paper}" stroke-width="1.5"/></g>`;
+    s += `</svg>`;
+    el.innerHTML = s;
+    el.setAttribute("aria-label", `TD loss per episode, ranging up to ${fmt(max / 1.05, 2)}. It rises as value targets grow towards 1/(1 − γ) = 100.`);
+    updateCursor();
+  }
+
+  function updateCursor() {
+    const c = learn.cursor;
+    const gm = $("#chart-main")._m, cm = $("#cur-main");
+    if (gm && cm) {
+      if (c == null) cm.style.display = "none";
+      else {
+        cm.style.display = "";
+        const x = gm.x(c);
+        cm.querySelector("line").setAttribute("x1", x); cm.querySelector("line").setAttribute("x2", x);
+        const mean = learn.roll && learn.roll.mean[c];
+        const cmn = cm.querySelector(".c-mean");
+        cmn.style.display = learn.show.mean && mean != null ? "" : "none";
+        if (mean != null) { cmn.setAttribute("cx", x); cmn.setAttribute("cy", gm.y(mean)); }
+        const crw = cm.querySelector(".c-raw");
+        crw.style.display = learn.show.raw ? "" : "none";
+        crw.setAttribute("cx", x); crw.setAttribute("cy", gm.y(rewards[c]));
+      }
+    }
+    const gl = $("#chart-loss")._m, cl = $("#cur-loss");
+    if (gl && cl) {
+      const li = c == null ? -1 : c - lossOff;
+      if (li < 0 || li >= losses.length) cl.style.display = "none";
+      else {
+        cl.style.display = "";
+        const x = gl.x(c);
+        cl.querySelector("line").setAttribute("x1", x); cl.querySelector("line").setAttribute("x2", x);
+        cl.querySelector("circle").setAttribute("cx", x); cl.querySelector("circle").setAttribute("cy", gl.y(losses[li]));
+      }
+    }
+    if (c != null) renderReadout(c, false);
+  }
+
+  function renderReadout(c, isDefault) {
+    const roll = learn.roll || rolling(rewards, learn.w);
+    const lastVal = [...val].reverse().find(([e]) => e <= c);
+    const li = c - lossOff;
+    const parts = [
+      `<span>${isDefault ? "Last episode" : "Episode"} <b>${c}</b></span>`,
+      `<span>return <b>${int(rewards[c])}</b></span>`,
+      `<span>${learn.w}-ep mean <b>${fmt(roll.mean[c])}</b></span>`,
+      `<span>ε <b>${fmt(eps[c], 3)}</b></span>`,
+      lastVal ? `<span>greedy check @${lastVal[0]} <b>${fmt(lastVal[1])}</b></span>` : "",
+      li >= 0 && li < losses.length ? `<span>TD loss <b>${fmt(losses[li], 3)}</b></span>` : "",
+    ];
+    $("#readout-main").innerHTML = parts.join("");
+  }
+
+  // ---------- 03 policy ----------
+  const layers = ((DATA.model || {}).layers || []).map((L) => ({ in: L.in, out: L.out, w: Float32Array.from(L.w), b: Float32Array.from(L.b) }));
+  const netOK = layers.length > 0 && layers[0].in === 4 && layers[layers.length - 1].out === 2;
+  const bufs = layers.map((L) => new Float32Array(L.out));
+  function forward(s) {
+    let x = s;
+    for (let li = 0; li < layers.length; li++) {
+      const L = layers[li], o = bufs[li], last = li === layers.length - 1;
+      for (let j = 0; j < L.out; j++) {
+        let a = L.b[j]; const row = j * L.in;
+        for (let k = 0; k < L.in; k++) a += L.w[row + k] * x[k];
+        o[j] = last ? a : (a > 0 ? a : 0);
+      }
+      x = o;
+    }
+    return [x[0], x[1]];
+  }
+  window.__cartpoleForward = netOK ? (s) => forward(Float32Array.from(s)) : null; // used by tests
+
+  (function policy() {
+    if (!netOK) {
+      $("#policy-body").innerHTML = emptyBlock("The network weights could not be embedded.",
+        "The checkpoint's <code>model_state_dict</code> is not a Linear/ReLU <code>network</code> with 4 inputs and 2 outputs, so the sandbox and decision map are unavailable.");
+      return;
+    }
+    // CartPole-v1 dynamics (gymnasium classic_control, Euler integration)
+    const P = { g: 9.8, mc: 1.0, mp: 0.1, len: 0.5, F: 10.0, tau: 0.02, xLim: 2.4, thLim: 12 * 2 * Math.PI / 360, maxSteps: 500 };
+    P.total = P.mc + P.mp; P.pml = P.mp * P.len;
+    const sim = { s: [0, 0, 0, 0], step: 0, done: false, outcome: "", running: false, q: [0, 0], a: 0, trail: [], nudges: 0 };
+    const rnd = () => Math.random() * 0.1 - 0.05;
+
+    function physics(s, a) {
+      let [x, xd, th, thd] = s;
+      const f = a === 1 ? P.F : -P.F, c = Math.cos(th), sn = Math.sin(th);
+      const temp = (f + P.pml * thd * thd * sn) / P.total;
+      const thacc = (P.g * sn - c * temp) / (P.len * (4 / 3 - (P.mp * c * c) / P.total));
+      const xacc = temp - (P.pml * thacc * c) / P.total;
+      x += P.tau * xd; xd += P.tau * xacc; th += P.tau * thd; thd += P.tau * thacc;
+      return [x, xd, th, thd];
+    }
+    function decide() { sim.q = forward(Float32Array.from(sim.s)); sim.a = sim.q[1] > sim.q[0] ? 1 : 0; }
+    function reset(start) {
+      sim.s = start || [rnd(), rnd(), rnd(), rnd()];
+      sim.step = 0; sim.done = false; sim.outcome = ""; sim.trail = [[sim.s[2], sim.s[3]]]; sim.nudges = 0;
+      decide(); paint(); status();
+    }
+    function tick() {
+      if (sim.done) return;
+      decide();
+      sim.s = physics(sim.s, sim.a);
+      sim.step++;
+      sim.trail.push([sim.s[2], sim.s[3]]); if (sim.trail.length > 120) sim.trail.shift();
+      const [x, , th] = sim.s;
+      if (x < -P.xLim || x > P.xLim) { sim.done = true; sim.outcome = "cart left the track"; }
+      else if (th < -P.thLim || th > P.thLim) { sim.done = true; sim.outcome = "pole fell past 12°"; }
+      else if (sim.step >= P.maxSteps) { sim.done = true; sim.outcome = "limit"; }
+      if (!sim.done) decide();
+    }
+
+    // ---- sandbox drawing ----
+    const cv = $("#sim"), ctx = cv.getContext("2d");
+    function fitCanvas(c, aspect) {
+      const w = c.clientWidth || c.width, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const h = Math.round(w * aspect);
+      if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+      c.style.height = h + "px";
+      return { w, h, dpr };
+    }
+    function paint() {
+      const { w, h, dpr } = fitCanvas(cv, w0aspect());
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const C = { ink: css("--ink"), ink3: css("--ink-3"), rule: css("--rule"), rule2: css("--rule-2"), left: css("--left"), right: css("--right"), surface: css("--surface"), t195: css("--t195") };
+      const pad = 28, trackY = h - 54;
+      const sx = (w - pad * 2) / (2 * P.xLim), X = (x) => w / 2 + x * sx;
+      // track & limits
+      ctx.strokeStyle = C.rule; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(X(-P.xLim), trackY); ctx.lineTo(X(P.xLim), trackY); ctx.stroke();
+      ctx.font = `11px ${css("--mono")}`; ctx.fillStyle = C.ink3; ctx.textAlign = "center";
+      for (let m = -2; m <= 2; m++) {
+        ctx.strokeStyle = C.rule; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(X(m), trackY); ctx.lineTo(X(m), trackY + 5); ctx.stroke();
+        ctx.fillText(m + " m", X(m), trackY + 18);
+      }
+      ctx.strokeStyle = C.t195; ctx.setLineDash([3, 3]); ctx.lineWidth = 1.2;
+      for (const e of [-P.xLim, P.xLim]) { ctx.beginPath(); ctx.moveTo(X(e), trackY - 140); ctx.lineTo(X(e), trackY + 8); ctx.stroke(); }
+      ctx.setLineDash([]);
+      // cart
+      const [x, , th] = sim.s, cx = X(x), cw = 62, ch = 26, cy = trackY - ch / 2 - 6;
+      ctx.fillStyle = C.ink;
+      roundRect(ctx, cx - cw / 2, cy - ch / 2, cw, ch, 4); ctx.fill();
+      ctx.fillStyle = C.surface;
+      for (const wx of [-cw / 3, cw / 3]) { ctx.beginPath(); ctx.arc(cx + wx, trackY - 5, 5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.stroke(); }
+      // thrust arrow
+      if (!sim.done || sim.step === 0) {
+        const dir = sim.a === 1 ? 1 : -1, col = sim.a === 1 ? C.right : C.left;
+        const ax = cx - dir * (cw / 2 + 6);
+        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(ax - dir * 22, cy); ctx.lineTo(ax - dir * 4, cy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ax, cy); ctx.lineTo(ax - dir * 8, cy - 6); ctx.lineTo(ax - dir * 8, cy + 6); ctx.closePath(); ctx.fill();
+      }
+      // pole (full length = 2 × half-length)
+      const pl = 2 * P.len * sx * 0.9, px = cx + Math.sin(th) * pl, py = cy - ch / 2 - Math.cos(th) * pl;
+      ctx.strokeStyle = sim.done && sim.outcome !== "limit" ? C.left : C.ink; ctx.lineWidth = 7; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(cx, cy - ch / 2); ctx.lineTo(px, py); ctx.stroke();
+      ctx.fillStyle = C.surface; ctx.beginPath(); ctx.arc(cx, cy - ch / 2, 4, 0, Math.PI * 2); ctx.fill();
+      // 12° guide
+      ctx.strokeStyle = C.rule2; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+      for (const g of [-P.thLim, P.thLim]) { ctx.beginPath(); ctx.moveTo(cx, cy - ch / 2); ctx.lineTo(cx + Math.sin(g) * pl, cy - ch / 2 - Math.cos(g) * pl); ctx.stroke(); }
+      ctx.setLineDash([]);
+      readouts();
+      paintTrail();
+    }
+    const w0aspect = () => (cv.clientWidth < 480 ? 0.62 : 0.42);
+    function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+    function readouts() {
+      $("#sv-step").textContent = sim.step;
+      $("#sv-x").textContent = sim.s[0].toFixed(3);
+      $("#sv-th").textContent = (sim.s[2] * 180 / Math.PI).toFixed(2) + "°";
+      $("#sv-thd").textContent = sim.s[3].toFixed(3);
+      const [ql, qr] = sim.q, adv = qr - ql, scale = grid ? grid.maxAbs : Math.max(Math.abs(adv), 1e-6);
+      $("#q-l").textContent = ql.toFixed(2); $("#q-r").textContent = qr.toFixed(2);
+      $("#q-l").parentElement.classList.toggle("on", sim.a === 0);
+      $("#q-r").parentElement.classList.toggle("on", sim.a === 1);
+      const half = clamp(Math.abs(adv) / scale, 0, 1) * 50, fill = $("#adv-fill");
+      fill.style.left = (adv >= 0 ? 50 : 50 - half) + "%"; fill.style.width = Math.max(half, 0.6) + "%";
+      fill.style.background = adv >= 0 ? "var(--right)" : "var(--left)";
+      $("#adv-val").textContent = `Q(R) − Q(L) = ${adv >= 0 ? "+" : "−"}${Math.abs(adv).toFixed(3)} → ${sim.a === 1 ? "push right" : "push left"}`;
+      $("#adv-track").setAttribute("aria-label", `Advantage of pushing right over left: ${adv.toFixed(3)}; the network pushes ${sim.a === 1 ? "right" : "left"}`);
+    }
+    function status() {
+      const el = $("#sim-status");
+      if (sim.done && sim.outcome === "limit") el.innerHTML = `<span class="ok">Balanced for 500 / 500 steps</span> · episode truncated at the time limit${sim.nudges ? ` · survived ${sim.nudges} nudge${sim.nudges > 1 ? "s" : ""}` : ""}.`;
+      else if (sim.done) el.innerHTML = `<span class="bad">Failed at step ${sim.step}</span> · ${sim.outcome}${sim.nudges ? ` after ${sim.nudges} nudge${sim.nudges > 1 ? "s" : ""}` : ""}.`;
+      else if (sim.running) el.innerHTML = `Running · the network picks a push every 20 ms step; the arrow and bar below show its current choice.`;
+      else if (sim.step === 0) el.innerHTML = `Ready · press <b>Run</b> to let the trained network balance the pole.`;
+      else el.innerHTML = `Paused at step ${sim.step}.`;
+      $("#sim-run").textContent = sim.running ? "Pause" : sim.done ? "Run again" : "Run";
+      $("#sim-step").disabled = sim.done || sim.running;
+    }
+    let raf = null, acc = 0, lastT = 0;
+    function loop(t) {
+      if (!sim.running) return;
+      const dt = Math.min((t - lastT) / 1000, 0.1); lastT = t;
+      acc += dt * +$("#sim-speed").value;
+      while (acc >= P.tau && !sim.done) { tick(); acc -= P.tau; }
+      paint();
+      if (sim.done) { sim.running = false; status(); followMap(true); return; }
+      followMap(false);
+      raf = requestAnimationFrame(loop);
+    }
+    function run() {
+      if (sim.running) { sim.running = false; cancelAnimationFrame(raf); status(); return; }
+      if (sim.done) reset();
+      sim.running = true; acc = 0; lastT = performance.now(); status();
+      raf = requestAnimationFrame(loop);
+    }
+    $("#sim-run").addEventListener("click", run);
+    $("#sim-step").addEventListener("click", () => { tick(); paint(); status(); followMap(true); });
+    $("#sim-reset").addEventListener("click", () => { const r = sim.running; sim.running = false; cancelAnimationFrame(raf); reset(); followMap(true); if (r) run(); });
+    const nudge = (d) => { if (sim.done) return; sim.s[3] += d * 0.6; sim.nudges++; decide(); paint(); status(); };
+    $("#nudge-l").addEventListener("click", () => nudge(-1));
+    $("#nudge-r").addEventListener("click", () => nudge(1));
+    document.addEventListener("visibilitychange", () => { if (document.hidden && sim.running) run(); });
+
+    // ---- decision map ----
+    const mapC = $("#map"), mctx = mapC.getContext("2d"), ov = $("#map-overlay"), octx = ov.getContext("2d");
+    const TH = 0.21, THD = 2.5, RES = 64;
+    const M = { l: 44, r: 10, t: 10, b: 34 };
+    let grid = null, slice = { x: 0, xd: 0 }, geom = null;
+    function computeGrid() {
+      const adv = new Float32Array(RES * RES), s = new Float32Array(4);
+      let maxAbs = 1e-6;
+      s[0] = slice.x; s[1] = slice.xd;
+      for (let j = 0; j < RES; j++) {         // rows: θ̇ from +THD (top) to −THD
+        s[3] = THD - (j / (RES - 1)) * 2 * THD;
+        for (let i = 0; i < RES; i++) {       // cols: θ from −TH to +TH
+          s[2] = -TH + (i / (RES - 1)) * 2 * TH;
+          const q = forward(s), a = q[1] - q[0];
+          adv[j * RES + i] = a; if (Math.abs(a) > maxAbs) maxAbs = Math.abs(a);
+        }
+      }
+      grid = { adv, maxAbs };
+    }
+    const hexRGB = (h) => { const m = h.replace("#", ""); return [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16)); };
+    function paintMap() {
+      const { w, h, dpr } = fitCanvas(mapC, 0.86);
+      fitCanvas(ov, 0.86); ov.style.height = mapC.style.height;
+      const pw = w - M.l - M.r, ph = h - M.t - M.b;
+      geom = { w, h, pw, ph, X: (th) => M.l + ((th + TH) / (2 * TH)) * pw, Y: (thd) => M.t + ((THD - thd) / (2 * THD)) * ph };
+      mctx.setTransform(dpr, 0, 0, dpr, 0, 0); mctx.clearRect(0, 0, w, h);
+      const L = hexRGB(css("--left")), Rr = hexRGB(css("--right")), S = hexRGB(css("--surface"));
+      const img = new ImageData(RES, RES);
+      for (let k = 0; k < RES * RES; k++) {
+        const t = clamp(grid.adv[k] / grid.maxAbs, -1, 1), m = Math.pow(Math.abs(t), 0.6), c = t < 0 ? L : Rr;
+        img.data[k * 4] = S[0] + (c[0] - S[0]) * m; img.data[k * 4 + 1] = S[1] + (c[1] - S[1]) * m;
+        img.data[k * 4 + 2] = S[2] + (c[2] - S[2]) * m; img.data[k * 4 + 3] = 255;
+      }
+      const off = document.createElement("canvas"); off.width = RES; off.height = RES;
+      off.getContext("2d").putImageData(img, 0, 0);
+      mctx.imageSmoothingEnabled = true; mctx.drawImage(off, M.l, M.t, pw, ph);
+      // zero-advantage boundary (linear interpolation of sign changes)
+      mctx.fillStyle = css("--ink");
+      const cxs = (i) => M.l + (i / (RES - 1)) * pw, cys = (j) => M.t + (j / (RES - 1)) * ph;
+      for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
+        const a = grid.adv[j * RES + i];
+        if (i < RES - 1) { const b = grid.adv[j * RES + i + 1]; if ((a < 0) !== (b < 0)) { const f = a / (a - b); mctx.fillRect(cxs(i + f) - 1.1, cys(j) - 1.1, 2.2, 2.2); } }
+        if (j < RES - 1) { const b = grid.adv[(j + 1) * RES + i]; if ((a < 0) !== (b < 0)) { const f = a / (a - b); mctx.fillRect(cxs(i) - 1.1, cys(j + f) - 1.1, 2.2, 2.2); } }
+      }
+      // axes
+      mctx.strokeStyle = css("--rule"); mctx.lineWidth = 1; mctx.strokeRect(M.l + .5, M.t + .5, pw - 1, ph - 1);
+      mctx.setLineDash([2, 3]); mctx.strokeStyle = css("--ink-3");
+      mctx.beginPath(); mctx.moveTo(geom.X(0), M.t); mctx.lineTo(geom.X(0), M.t + ph); mctx.moveTo(M.l, geom.Y(0)); mctx.lineTo(M.l + pw, geom.Y(0)); mctx.stroke();
+      mctx.setLineDash([]);
+      mctx.fillStyle = css("--ink-3"); mctx.font = `11px ${css("--sans")}`;
+      mctx.textAlign = "center";
+      for (const d of [-12, -6, 0, 6, 12]) mctx.fillText(d + "°", geom.X(d * Math.PI / 180), M.t + ph + 15);
+      mctx.fillText("pole angle θ", M.l + pw / 2, h - 3);
+      mctx.textAlign = "right";
+      for (const v of [-2, -1, 0, 1, 2]) mctx.fillText(v, M.l - 6, geom.Y(v) + 3.5);
+      mctx.save(); mctx.translate(11, M.t + ph / 2); mctx.rotate(-Math.PI / 2); mctx.textAlign = "center"; mctx.fillText("θ̇ (rad/s)", 0, 0); mctx.restore();
+      paintTrail();
+    }
+    function paintTrail(hover) {
+      if (!geom) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      octx.setTransform(dpr, 0, 0, dpr, 0, 0); octx.clearRect(0, 0, geom.w, geom.h);
+      octx.save(); octx.beginPath(); octx.rect(M.l, M.t, geom.pw, geom.ph); octx.clip();
+      const tr = sim.trail;
+      if (tr.length > 1) {
+        octx.strokeStyle = css("--ink"); octx.lineWidth = 1; octx.globalAlpha = .4;
+        octx.beginPath(); tr.forEach(([a, b], i) => (i ? octx.lineTo(geom.X(a), geom.Y(b)) : octx.moveTo(geom.X(a), geom.Y(b)))); octx.stroke();
+        octx.globalAlpha = 1;
+      }
+      const [, , th, thd] = sim.s;
+      octx.fillStyle = css("--paper"); octx.strokeStyle = css("--ink"); octx.lineWidth = 2;
+      octx.beginPath(); octx.arc(geom.X(th), geom.Y(thd), 5, 0, Math.PI * 2); octx.fill(); octx.stroke();
+      if (hover) {
+        octx.strokeStyle = css("--ink"); octx.lineWidth = 1;
+        octx.beginPath(); octx.arc(hover[0], hover[1], 7, 0, Math.PI * 2); octx.stroke();
+      }
+      octx.restore();
+    }
+    function setSlice(x, xd, recompute = true) {
+      slice.x = x; slice.xd = xd;
+      $("#sl-x").value = x; $("#sl-xd").value = xd;
+      $("#out-x").textContent = x.toFixed(1); $("#out-xd").textContent = xd.toFixed(1);
+      if (recompute) { computeGrid(); paintMap(); }
+    }
+    let lastFollow = 0;
+    function followMap(force) {
+      if (!$("#follow").checked) return;
+      const now = performance.now();
+      if (!force && now - lastFollow < 250) return;
+      lastFollow = now;
+      const x = Math.round(clamp(sim.s[0], -2.4, 2.4) * 10) / 10, xd = Math.round(clamp(sim.s[1], -2, 2) * 10) / 10;
+      if (x !== slice.x || xd !== slice.xd) setSlice(x, xd);
+    }
+    const onSlider = () => { $("#follow").checked = false; setSlice(+$("#sl-x").value, +$("#sl-xd").value); };
+    $("#sl-x").addEventListener("input", onSlider);
+    $("#sl-xd").addEventListener("input", onSlider);
+    const mapPoint = (ev) => {
+      const r = ov.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top;
+      if (px < M.l || px > M.l + geom.pw || py < M.t || py > M.t + geom.ph) return null;
+      return { px, py, th: -TH + ((px - M.l) / geom.pw) * 2 * TH, thd: THD - ((py - M.t) / geom.ph) * 2 * THD };
+    };
+    ov.addEventListener("pointermove", (ev) => {
+      const p = mapPoint(ev);
+      if (!p) { $("#map-readout").innerHTML = ""; paintTrail(); return; }
+      const q = forward(Float32Array.from([slice.x, slice.xd, p.th, p.thd]));
+      $("#map-readout").innerHTML = `<span>θ <b>${(p.th * 180 / Math.PI).toFixed(1)}°</b></span><span>θ̇ <b>${p.thd.toFixed(2)}</b></span><span>Q(R) − Q(L) <b>${(q[1] - q[0]).toFixed(3)}</b></span><span>→ <b>${q[1] > q[0] ? "push right" : "push left"}</b></span>`;
+      paintTrail([p.px, p.py]);
+    });
+    ov.addEventListener("pointerleave", () => { $("#map-readout").innerHTML = ""; paintTrail(); });
+    ov.addEventListener("click", (ev) => {
+      const p = mapPoint(ev); if (!p) return;
+      sim.running = false; cancelAnimationFrame(raf);
+      reset([slice.x, slice.xd, p.th, p.thd]);
+      $("#sim-status").innerHTML = `Ready · start set to θ = ${(p.th * 180 / Math.PI).toFixed(1)}°, θ̇ = ${p.thd.toFixed(2)} rad/s, x = ${slice.x.toFixed(1)}, ẋ = ${slice.xd.toFixed(1)}. Press <b>Run</b>.`;
+    });
+
+    computeGrid(); reset(); paintMap();
+    onResize(cv, paint); onResize(mapC, paintMap);
+    redrawers.push(paint, paintMap);
+  })();
+
+  // ---------- 04 experiments ----------
+  function hexRGB(h) { const m = h.replace("#", ""); return [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16)); }
+  const seedList = (v) => (v.test_mean_per_seed || []).map((x) => fmt(x, 0)).join(" · ");
+
+  (function callout() {
+    const sw = R.hyperparameter_sweep, ac = R.architecture_comparison;
+    if (!sw || !sw.summary) return;
+    const sds = Object.values(sw.summary).map((v) => v.test_sd_across_seeds);
+    const nSeeds = (sw.settings.seeds || []).length;
+    $("#exp-callout").innerHTML = `<p class="callout"><b>Read these as sensitivity checks, not rankings.</b> With ${nSeeds} seeds per configuration, the spread across seeds (SD ${fmt(Math.min(...sds), 0)}–${fmt(Math.max(...sds), 0)} return points in the grid) is as large as most differences between configurations, so the runs do not identify a best learning rate, width, buffer size or architecture.</p>`;
+  })();
+
+  (function sweep() {
+    const sw = R.hyperparameter_sweep, host = $("#sweep");
+    if (!sw || !sw.summary) {
+      host.innerHTML = `<h3>Learning rate × hidden width</h3>` + emptyBlock("No sweep results recorded.",
+        "Run Stage 5 of the notebook to write <code>outputs/experiment_results.json</code>, then rerun <code>python -m src.dashboard</code>.");
+      return;
+    }
+    const st = sw.settings, nSeeds = st.seeds.length;
+    const lrs = [...st.learning_rates].sort((a, b) => b - a);
+    const hs = [...st.hidden_dims].sort((a, b) => a - b);
+    const get = (lr, h) => {
+      const hit = Object.entries(sw.summary).find(([k]) => {
+        const m = k.match(/^lr=([^|]+)\|hidden=(\d+)$/);
+        return m && Math.abs(+m[1] - lr) < 1e-12 && +m[2] === h;
+      });
+      return hit ? hit[1] : null;
+    };
+    const mainLr = (H.config && H.config.lr) || 0.001, mainH = CK.hidden_dim || 128;
+    host.innerHTML = `
+      <h3>Learning rate × hidden width</h3>
+      <div class="controls">
+        <span class="seg-label" id="seg-l">Show</span>
+        <div class="seg" role="radiogroup" aria-labelledby="seg-l">
+          <input type="radio" name="sw" id="sw-ret" value="ret" checked><label for="sw-ret">Test return</label>
+          <input type="radio" name="sw" id="sw-conv" value="conv"><label for="sw-conv">Seeds reaching 195</label>
+        </div>
+      </div>
+      <div id="heat"></div>
+      <p class="note" id="sweep-note"></p>`;
+    const ramp = (t) => {   // sequential: surface → policy blue
+      const S = hexRGB(css("--surface")), B = hexRGB(css("--right"));
+      const m = clamp(t, 0, 1) * 0.92;
+      const c = S.map((v, i) => Math.round(v + (B[i] - v) * m));
+      const lum = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+      return { bg: `rgb(${c.join(",")})`, fg: lum < 0.5 ? "#fff" : "#16181b" };
+    };
+    function draw() {
+      const mode = host.querySelector("input[name=sw]:checked").value;
+      let t = `<table class="heat"><caption class="sr-only">${mode === "ret" ? `Held-out test return, mean of ${nSeeds} seeds, by learning rate and hidden width` : `Number of seeds with a validation check at or above 195, by learning rate and hidden width`}</caption>
+        <thead><tr><td></td>${hs.map((h) => `<th scope="col">${h} units</th>`).join("")}</tr></thead><tbody>`;
+      for (const lr of lrs) {
+        t += `<tr><th scope="row"><span class="mono">α = ${lr.toExponential(0).replace("e-", "e−")}</span></th>`;
+        for (const h of hs) {
+          const c = get(lr, h);
+          if (!c) { t += `<td><div class="cell">–</div></td>`; continue; }
+          let m, sub, tt, title;
+          if (mode === "ret") {
+            tt = c.test_mean / 500; m = fmt(c.test_mean); sub = `SD ${fmt(c.test_sd_across_seeds, 0)}`;
+            title = `Per-seed test returns: ${seedList(c)}`;
+          } else {
+            tt = c.seeds_reaching_195 / c.n_seeds; m = `${c.seeds_reaching_195}/${c.n_seeds}`;
+            sub = c.median_first_val_at_195 != null ? `median ep ${fmt(c.median_first_val_at_195, 0)}` : "never ≥ 195";
+            title = sub;
+          }
+          const col = ramp(tt), isMain = lr === mainLr && h === mainH;
+          t += `<td><div class="cell${isMain ? " main" : ""}" style="background:${col.bg};color:${col.fg}" title="${esc(title + (isMain ? " · same α and width as the deployed agent" : ""))}"><span class="m">${m}</span><span class="s">${sub}</span></div></td>`;
+        }
+        t += `</tr>`;
+      }
+      t += `</tbody></table>`;
+      $("#heat").innerHTML = t;
+      $("#sweep-note").innerHTML = mode === "ret"
+        ? `Mean over ${nSeeds} seeds of each agent's ${st.test_episodes}-episode held-out test return, ± SD across seeds, after ${st.episodes} training episodes (ε decay τ = ${st.epsilon_decay}). Hover a cell for the per-seed values. Outlined cell: same α and width as the deployed agent, which trained for ${N || "more"} episodes.`
+        : `Seeds whose greedy validation (every ${st.val_freq} episodes, ${st.val_episodes} episodes) reached 195 at least once, and the median episode when it first did.`;
+    }
+    host.querySelectorAll("input[name=sw]").forEach((r) => r.addEventListener("change", draw));
+    draw(); redrawers.push(draw);
+  })();
+
+  function seedRows(entries, opts) {
+    // entries: [{name, meta, summary, deployed, params}]
+    const maxP = Math.max(...entries.map((e) => e.summary.params || 0));
+    return entries.map((e) => {
+      const v = e.summary;
+      const lo = clamp(v.test_mean - v.test_sd_across_seeds, 0, 500), hi = clamp(v.test_mean + v.test_sd_across_seeds, 0, 500);
+      const dots = (v.test_mean_per_seed || []).map((x) => `<span class="seed-dot" style="left:${(clamp(x, 0, 500) / 500) * 100}%"></span>`).join("");
+      return `<div class="arch-row">
+        <div><div class="arch-name">${esc(e.name)}${e.deployed ? `<span class="tag">deployed</span>` : ""}</div>
+          <div class="arch-meta">${esc(e.meta || "")}</div></div>
+        <div class="bars">
+          <div class="bar-line"><span>return</span>
+            <div class="bar-track" role="img" aria-label="Held-out test return ${fmt(v.test_mean)}, SD across seeds ${fmt(v.test_sd_across_seeds)}; per seed ${seedList(v)}">
+              <div class="bar-fill${e.deployed ? " deployed" : ""}" style="width:${(v.test_mean / 500) * 100}%"></div>
+              ${v.test_sd_across_seeds > 0 ? `<div class="bar-err" style="left:${(lo / 500) * 100}%;width:${((hi - lo) / 500) * 100}%"></div>` : ""}
+              <div class="bar-tick" style="left:${(195 / 500) * 100}%"></div>
+              ${dots}
+            </div><span class="val">${fmt(v.test_mean)} ± ${fmt(v.test_sd_across_seeds, 0)}</span></div>
+          ${opts.params ? `<div class="bar-line"><span>params</span>
+            <div class="bar-track" role="img" aria-label="${int(v.params)} trainable parameters"><div class="bar-fill" style="width:${(v.params / maxP) * 100}%;opacity:.55"></div></div>
+            <span class="val">${int(v.params)}</span></div>` : ""}
+          <div class="bar-line"><span>seeds</span><span class="note" style="grid-column:span 2">${seedList(v)} · ${v.seeds_at_500}/${v.n_seeds} at 500</span></div>
+        </div></div>`;
+    }).join("");
+  }
+  function spreadTakeaway(summaries, what) {
+    const means = summaries.map((v) => v.test_mean), sds = summaries.map((v) => v.test_sd_across_seeds);
+    const gap = Math.max(...means) - Math.min(...means), sd = Math.max(...sds);
+    return gap < 2 * sd
+      ? `<p class="takeaway">The largest gap between ${what} (${fmt(gap)}) is smaller than twice the largest spread across seeds (SD ${fmt(sd)}), so these runs <b>do not separate</b> them.</p>`
+      : `<p class="takeaway">The gap between ${what} (${fmt(gap)}) exceeds twice the largest spread across seeds (SD ${fmt(sd)}); more seeds would still be needed to confirm it.</p>`;
+  }
+
+  (function archs() {
+    const ac = R.architecture_comparison, host = $("#archs");
+    if (!ac || !ac.summary) {
+      host.innerHTML = `<h3>Depth vs. width</h3>` + emptyBlock("No architecture comparison recorded.", "Run Stage 5 of the notebook, then rerun <code>python -m src.dashboard</code>.");
+      return;
+    }
+    const st = ac.settings;
+    const entries = st.archs.map((a) => ({ name: ARCH_NAME[a] || a, meta: ARCH_TOPO[a] || "", summary: ac.summary[a], deployed: a === CK.arch }));
+    host.innerHTML = `<h3>Depth vs. width</h3>${seedRows(entries, { params: true })}${spreadTakeaway(entries.map((e) => e.summary), "architectures")}
+      <p class="note">Bars: mean held-out test return over ${st.seeds.length} seeds (${st.test_episodes} episodes each) after ${st.episodes} training episodes at α = ${st.lr}, ε decay τ = ${st.epsilon_decay}; whiskers ± SD across seeds; dots are individual seeds; dashed tick marks 195. "Wide" has the fewest parameters, so depth and size are confounded here.</p>`;
+  })();
+
+  (function buffer() {
+    const bs = R.buffer_size_sweep, host = $("#buffer");
+    if (!bs || !bs.summary) {
+      host.innerHTML = `<h3>Replay capacity</h3>` + emptyBlock("No buffer-size sweep recorded.", "Run Stage 5 of the notebook, then rerun <code>python -m src.dashboard</code>.");
+      return;
+    }
+    const st = bs.settings, deployedCap = H.config && H.config.buffer_capacity;
+    const steps = bs.runs.map((r) => r.env_steps);
+    const entries = st.buffer_sizes.map((b) => ({ name: `${int(b)} transitions`, meta: "", summary: bs.summary[`buffer=${b}`], deployed: b === deployedCap }));
+    host.innerHTML = `<h3>Replay capacity</h3>${seedRows(entries, { params: false })}${spreadTakeaway(entries.map((e) => e.summary), "capacities")}
+      <p class="note">One factor at a time: α = ${st.lr}, ${st.hidden_dim} units, ${st.episodes} episodes, ${st.seeds.length} seeds. These runs collected ${int(Math.min(...steps))}–${int(Math.max(...steps))} transitions in total, so the larger buffers never filled. The brief also lists buffer size in its sweep; the full three-way factorial was not run.</p>`;
+  })();
+
+  // ---------- provenance ----------
+  (function prov() {
+    const items = [
+      ["Training history & weights", `${CK.file || "checkpoint"}${CK.sha256 ? ` · sha256 ${CK.sha256.slice(0, 16)}…` : ""}`],
+      ["Experiment results", R.source ? `${R.source}${R.saved_at ? ` (file modified ${R.saved_at.replace("T", " ")})` : ""}` : "None found. Panels that need them show empty states."],
+      ["Evaluation", DATA.evaluation_note || "–"],
+      ["Software", DATA.versions ? Object.entries(DATA.versions).map(([k, v]) => `${k} ${v}`).join(" · ") : "–"],
+      ["Policy sandbox", "Browser port of Gymnasium CartPole-v1 dynamics (Euler, τ = 0.02 s, ±10 N), driven by the embedded network weights."],
+      ["Dashboard generated", (DATA.generated_at || "").replace("T", " ") + " · python -m src.dashboard"],
+    ];
+    $("#prov").innerHTML = items.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  })();
+})();
+</script>
+</body>
+</html>

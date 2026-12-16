@@ -8,6 +8,10 @@ import matplotlib.gridspec as gridspec
 from PIL import Image as PILImage, ImageDraw, ImageFont
 import imageio
 
+from src.trainer import PROJECT_ROOT
+
+OUTPUT_DIR = PROJECT_ROOT / "outputs"
+
 
 def _apply_publication_style():
     """Configure Matplotlib rcParams for clean, publication-grade scientific figures."""
@@ -44,7 +48,7 @@ def _load_font(size: int, bold: bool = False):
     return ImageFont.load_default()
 
 
-def plot_training_progress(history: dict, save_path: str = "../outputs/stage4_learning_curves.png") -> None:
+def plot_training_progress(history: dict, save_path=OUTPUT_DIR / "stage4_learning_curves.png") -> None:
     """
     Generate a publication-grade 3-panel GridSpec figure capturing:
       - Panel A (Top, Wide): Episode Rewards + Rolling Mean ± 1 SD Band + Epsilon Overlay
@@ -114,7 +118,7 @@ def plot_training_progress(history: dict, save_path: str = "../outputs/stage4_le
     for ep, sc in zip(val_episodes, val_scores):
         if sc >= 500.0:
             ax_val.annotate(
-                f"Optimal Mastery (500)\nat Ep {ep}",
+                f"First check at 500\n(Ep {ep})",
                 xy=(ep, sc),
                 xytext=(max(10, ep - 130), 390),
                 arrowprops=dict(arrowstyle="->", color="#1B5E20", lw=1.4),
@@ -133,13 +137,14 @@ def plot_training_progress(history: dict, save_path: str = "../outputs/stage4_le
 
     # PANEL C: Bellman TD Error (Dopaminergic Prediction Error Proxy)
     ax_loss = fig.add_subplot(gs[1, 1])
-    loss_ep = np.arange(len(losses))
+    # Episodes before the buffer holds one batch have no loss; use the recorded episode index when available
+    loss_ep = np.array(history.get("loss_episodes") or (np.arange(len(losses)) + (len(rewards) - len(losses))))
     ax_loss.plot(loss_ep, losses, color="#8E24AA", alpha=0.35, linewidth=1.0, label="Episode Mean TD Loss")
     if len(losses) >= 15:
         smooth_loss = np.convolve(losses, np.ones(15) / 15, mode="valid")
-        ax_loss.plot(loss_ep[14:], smooth_loss, color="#6A1B9A", linewidth=2.3, label="Smoothed TD Error (15-ep)")
+        ax_loss.plot(loss_ep[14:], smooth_loss, color="#6A1B9A", linewidth=2.3, label="Smoothed TD Loss (15-ep)")
 
-    ax_loss.set_title("C. Bellman Temporal-Difference (TD) Error Convergence", fontsize=12, fontweight="bold", loc="left", pad=8)
+    ax_loss.set_title("C. Bellman Temporal-Difference (TD) Loss", fontsize=12, fontweight="bold", loc="left", pad=8)
     ax_loss.set_xlabel("Training Episode", fontsize=11)
     ax_loss.set_ylabel("Mean Squared TD Error (MSE)", fontsize=11)
     ax_loss.legend(loc="upper right", fontsize=9.5)
@@ -147,13 +152,14 @@ def plot_training_progress(history: dict, save_path: str = "../outputs/stage4_le
     fig.suptitle("Deep Q-Network (DQN) Training & Cognitive Learning Dynamics on CartPole-v1", fontsize=15, fontweight="bold", y=0.98)
     plt.savefig(save_path, dpi=300, bbox_inches="tight")
     plt.show()
+    plt.close(fig)
     print(f"📊 Publication-grade learning curves saved to: {save_path}")
 
 
 def visualize_policy(
     q_network: torch.nn.Module,
     device: torch.device = torch.device("cpu"),
-    save_path: str = "../outputs/stage4_policy_heatmap.png",
+    save_path=OUTPUT_DIR / "stage4_policy_heatmap.png",
 ) -> None:
     """
     Generate a 3-panel State-Space & Phase-Portrait Policy Landscape:
@@ -257,12 +263,13 @@ def visualize_policy(
     plt.tight_layout()
     plt.savefig(save_path, dpi=300, bbox_inches="tight")
     plt.show()
+    plt.close(fig)
     print(f"🗺️ Publication-grade policy landscape saved to: {save_path}")
 
 
 def record_agent_gif(
     q_network: torch.nn.Module,
-    gif_path: str = "../outputs/cartpole_trained_agent.gif",
+    gif_path=OUTPUT_DIR / "cartpole_trained_agent.gif",
     device: torch.device = torch.device("cpu"),
     seed: int = 42,
 ) -> float:
@@ -438,76 +445,110 @@ def record_agent_gif(
     return total_reward
 
 
-def plot_hyperparameter_sweep(sweep_results: dict, lrs: list, hidden_dims: list, save_path: str = "../outputs/stage5_hyperparam_heatmap.png") -> None:
+def plot_hyperparameter_sweep(sweep: dict, save_path=OUTPUT_DIR / "stage5_hyperparam_heatmap.png") -> None:
     """
-    Generate a 2-panel publication-grade heatmap comparing Hyperparameter Sweep results:
-      - Panel A: Final Greedy Evaluation Mean Return across (Learning Rate x Hidden Dim)
-      - Panel B: Convergence Speed (First Episode Reaching >= 195 Val Reward)
+    2-panel heatmap of the learning-rate x hidden-width sweep (results from src.experiments):
+      - Panel A: Held-out test return, averaged over seeds (± SD across seeds)
+      - Panel B: How many seeds reached a validation check >= 195, and the median episode it happened
     """
     _apply_publication_style()
+    st = sweep["settings"]
+    lrs, hidden_dims, n_seeds = st["learning_rates"], st["hidden_dims"], len(st["seeds"])
+    summ = sweep["summary"]
 
-    perf_matrix = np.zeros((len(lrs), len(hidden_dims)))
-    conv_matrix = np.zeros((len(lrs), len(hidden_dims)))
-
+    perf = np.zeros((len(lrs), len(hidden_dims)))
+    reached = np.zeros((len(lrs), len(hidden_dims)))
+    cells = {}
     for i, lr in enumerate(lrs):
-        for j, hdim in enumerate(hidden_dims):
-            res = sweep_results[(lr, hdim)]
-            perf_matrix[i, j] = res["eval_mean"]
-            conv_matrix[i, j] = res["convergence_ep"]
+        for j, h in enumerate(hidden_dims):
+            c = summ[f"lr={lr:g}|hidden={h}"]
+            cells[(i, j)] = c
+            perf[i, j] = c["test_mean"]
+            reached[i, j] = c["seeds_reaching_195"]
 
     fig, axes = plt.subplots(1, 2, figsize=(14.5, 5.2), dpi=300)
 
-    # Panel A: Evaluation Performance Heatmap
-    im0 = axes[0].imshow(perf_matrix, cmap="YlGnBu", vmin=0, vmax=500, aspect="auto")
-    axes[0].set_xticks(range(len(hidden_dims)))
-    axes[0].set_xticklabels([str(h) for h in hidden_dims])
-    axes[0].set_yticks(range(len(lrs)))
-    axes[0].set_yticklabels([f"{lr:.0e}" for lr in lrs])
-    axes[0].set_xlabel("Hidden Layer Dimension", fontsize=11)
-    axes[0].set_ylabel("Learning Rate (α)", fontsize=11)
-    axes[0].set_title("A. Greedy Evaluation Return (Max = 500)", fontsize=12, fontweight="bold")
-    axes[0].grid(False)
-    plt.colorbar(im0, ax=axes[0], label="Mean Return", fraction=0.046, pad=0.04)
+    im0 = axes[0].imshow(perf, cmap="YlGnBu", vmin=0, vmax=500, aspect="auto")
+    im1 = axes[1].imshow(reached, cmap="OrRd", vmin=0, vmax=n_seeds, aspect="auto")
+    for ax in axes:
+        ax.set_xticks(range(len(hidden_dims)))
+        ax.set_xticklabels([str(h) for h in hidden_dims])
+        ax.set_yticks(range(len(lrs)))
+        ax.set_yticklabels([f"{lr:.0e}" for lr in lrs])
+        ax.set_xlabel("Hidden Layer Dimension", fontsize=11)
+        ax.set_ylabel("Learning Rate (α)", fontsize=11)
+        ax.grid(False)
 
-    for i in range(len(lrs)):
-        for j in range(len(hidden_dims)):
-            val = perf_matrix[i, j]
-            sd = sweep_results[(lrs[i], hidden_dims[j])]["eval_std"]
-            color = "white" if val > 300 else "black"
-            axes[0].text(j, i, f"{val:.1f}\n(±{sd:.0f})", ha="center", va="center", color=color, fontweight="bold", fontsize=9.5)
+    axes[0].set_title(f"A. Held-out Test Return (mean of {n_seeds} seeds)", fontsize=12, fontweight="bold")
+    plt.colorbar(im0, ax=axes[0], label="Mean Return (max 500)", fraction=0.046, pad=0.04)
+    axes[1].set_title("B. Seeds with a Validation Check ≥ 195", fontsize=12, fontweight="bold")
+    plt.colorbar(im1, ax=axes[1], label=f"Seeds (of {n_seeds})", fraction=0.046, pad=0.04)
 
-    # Panel B: Convergence Speed Heatmap
-    im1 = axes[1].imshow(conv_matrix, cmap="OrRd", aspect="auto")
-    axes[1].set_xticks(range(len(hidden_dims)))
-    axes[1].set_xticklabels([str(h) for h in hidden_dims])
-    axes[1].set_yticks(range(len(lrs)))
-    axes[1].set_yticklabels([f"{lr:.0e}" for lr in lrs])
-    axes[1].set_xlabel("Hidden Layer Dimension", fontsize=11)
-    axes[1].set_ylabel("Learning Rate (α)", fontsize=11)
-    axes[1].set_title("B. Convergence Speed (Lower Episode = Faster)", fontsize=12, fontweight="bold")
-    axes[1].grid(False)
-    plt.colorbar(im1, ax=axes[1], label="Episodes to Reach ≥ 195", fraction=0.046, pad=0.04)
+    for (i, j), c in cells.items():
+        col = "white" if perf[i, j] > 300 else "black"
+        axes[0].text(j, i, f"{c['test_mean']:.1f}\n(±{c['test_sd_across_seeds']:.0f} across seeds)",
+                     ha="center", va="center", color=col, fontweight="bold", fontsize=8.5)
+        med = c["median_first_val_at_195"]
+        txt = f"{c['seeds_reaching_195']}/{n_seeds}" + (f"\nmedian ep {med:.0f}" if med is not None else "\nnever")
+        col = "white" if reached[i, j] > n_seeds / 2 else "black"
+        axes[1].text(j, i, txt, ha="center", va="center", color=col, fontweight="bold", fontsize=9)
 
-    for i in range(len(lrs)):
-        for j in range(len(hidden_dims)):
-            ep_val = int(conv_matrix[i, j])
-            label_txt = f"Ep {ep_val}" if ep_val < 200 else "Did Not\nConverge"
-            color = "white" if ep_val > 200 else "black"
-            axes[1].text(j, i, label_txt, ha="center", va="center", color=color, fontweight="bold", fontsize=9.5)
-
-    fig.suptitle("Hyperparameter Sensitivity Analysis: Learning Rate vs. Network Capacity", fontsize=14, fontweight="bold", y=1.02)
+    fig.suptitle(f"Hyperparameter Sensitivity: Learning Rate × Network Width ({st['episodes']} episodes, {n_seeds} seeds)",
+                 fontsize=14, fontweight="bold", y=1.02)
     plt.tight_layout()
     plt.savefig(save_path, dpi=300, bbox_inches="tight")
     plt.show()
+    plt.close(fig)
     print(f"📊 Hyperparameter sweep heatmap saved to: {save_path}")
 
 
-def plot_architecture_comparison(arch_results: dict, save_path: str = "../outputs/stage5_architecture_comparison.png") -> None:
+def _bar_with_seed_points(ax, labels, summaries, colors):
+    """Bar = mean over seeds, error bar = SD across seeds, dots = individual seeds."""
+    x = np.arange(len(labels))
+    means = [s["test_mean"] for s in summaries]
+    sds = [s["test_sd_across_seeds"] for s in summaries]
+    bars = ax.bar(x, means, yerr=sds, capsize=7, color=colors, alpha=0.85, edgecolor="black", width=0.55)
+    for xi, s in zip(x, summaries):
+        pts = s["test_mean_per_seed"]
+        jitter = np.linspace(-0.12, 0.12, len(pts)) if len(pts) > 1 else [0.0]
+        ax.scatter(xi + np.array(jitter), pts, color="black", s=22, zorder=5)
+    for b, m in zip(bars, means):
+        # Mean printed inside the bar, near its base, so it never collides with the seed dots or error bar
+        ax.text(b.get_x() + b.get_width() / 2, 12, f"mean {m:.1f}", ha="center", va="bottom",
+                fontweight="bold", fontsize=9.5, color="white",
+                bbox=dict(boxstyle="round,pad=0.2", fc="black", alpha=0.35, lw=0))
+    ax.axhline(500, color="black", linestyle=":", linewidth=1.2)
+    ax.axhline(195, color="gray", linestyle="--", linewidth=1.1)
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=10.5, fontweight="bold")
+    ax.set_ylim(0, 560)
+
+
+def plot_buffer_sweep(sweep: dict, save_path=OUTPUT_DIR / "stage5_buffer_size.png") -> None:
+    """Bar chart of held-out test return for each replay-buffer capacity (mean ± SD across seeds)."""
+    _apply_publication_style()
+    st = sweep["settings"]
+    sizes = st["buffer_sizes"]
+    summaries = [sweep["summary"][f"buffer={b}"] for b in sizes]
+    fig, ax = plt.subplots(figsize=(7.5, 4.8), dpi=300)
+    _bar_with_seed_points(ax, [f"{b:,}" for b in sizes], summaries, ["#90CAF9", "#1E88E5", "#0D47A1"][: len(sizes)])
+    ax.set_xlabel("Replay Buffer Capacity (transitions)", fontsize=11)
+    ax.set_ylabel(f"Held-out Test Return ({st['test_episodes']}-ep mean)", fontsize=11)
+    ax.set_title(f"Replay Capacity (α = {st['lr']:g}, hidden = {st['hidden_dim']}, {st['episodes']} episodes, "
+                 f"{len(st['seeds'])} seeds)", fontsize=11.5, fontweight="bold")
+    plt.tight_layout()
+    plt.savefig(save_path, dpi=300, bbox_inches="tight")
+    plt.show()
+    plt.close(fig)
+    print(f"📊 Buffer-size comparison saved to: {save_path}")
+
+
+def plot_architecture_comparison(arch_cmp: dict, save_path=OUTPUT_DIR / "stage5_architecture_comparison.png") -> None:
     """
-    Generate a 3-panel publication-grade comparison across Shallow, Deep, and Wide DQN:
-      - Panel A: Greedy Validation Learning Trajectories
-      - Panel B: Parameter Efficiency (Model Complexity vs. Final Mean Return)
-      - Panel C: Final Evaluation Return & Stability (Mean ± SD Error Bars)
+    3-panel comparison across Shallow, Deep, and Wide DQN (results from src.experiments):
+      - Panel A: Greedy validation curves (thin = single seed, thick = mean over seeds)
+      - Panel B: Parameter count vs. held-out test return (± SD across seeds)
+      - Panel C: Held-out test return per architecture with individual seeds
     """
     _apply_publication_style()
     colors = {"shallow": "#1565C0", "deep": "#D84315", "wide": "#2E7D32"}
@@ -516,65 +557,50 @@ def plot_architecture_comparison(arch_results: dict, save_path: str = "../output
         "deep": "Deep DQN (256→128→64 | 42.6k params)",
         "wide": "Wide DQN (1×512 | 3.6k params)",
     }
+    st = arch_cmp["settings"]
+    archs = st["archs"]
+    summ = arch_cmp["summary"]
+    runs_by_arch = {a: [r for r in arch_cmp["runs"] if r["key"] == a] for a in archs}
 
     fig, axes = plt.subplots(1, 3, figsize=(17.5, 5.2), dpi=300)
 
-    # Panel A: Validation Trajectories
-    for arch, data in arch_results.items():
-        val_eps, val_scores = zip(*data["history"]["validation_rewards"])
-        axes[0].plot(val_eps, val_scores, "o-", color=colors[arch], linewidth=2.2, markersize=5.5, label=labels[arch])
-
-    axes[0].axhline(195, color="gray", linestyle="--", linewidth=1.2, label="Solved Threshold (195)")
+    for a in archs:
+        curves = [np.array(r["validation_rewards"]) for r in runs_by_arch[a]]
+        for c in curves:
+            axes[0].plot(c[:, 0], c[:, 1], color=colors[a], linewidth=0.8, alpha=0.35)
+        mean_curve = np.mean([c[:, 1] for c in curves], axis=0)
+        axes[0].plot(curves[0][:, 0], mean_curve, "o-", color=colors[a], linewidth=2.2, markersize=4.5, label=labels[a])
+    axes[0].axhline(195, color="gray", linestyle="--", linewidth=1.2, label="195 threshold (brief)")
     axes[0].axhline(500, color="black", linestyle=":", linewidth=1.3, label="Max Score (500)")
-    axes[0].set_title("A. Validation Learning Curves", fontsize=12, fontweight="bold")
+    axes[0].set_title("A. Validation Curves (thin = one seed)", fontsize=12, fontweight="bold")
     axes[0].set_xlabel("Training Episode", fontsize=10.5)
     axes[0].set_ylabel("Mean Validation Return", fontsize=10.5)
     axes[0].set_ylim(0, 540)
-    axes[0].legend(loc="lower right", fontsize=8.8)
+    axes[0].legend(loc="upper left", fontsize=8.5)
 
-    # Panel B: Parameter Efficiency (Occam's Razor / Parsimony Analysis)
-    archs = list(arch_results.keys())
-    params_k = [arch_results[a]["params"] / 1000.0 for a in archs]
-    means = [arch_results[a]["eval_mean"] for a in archs]
-    stds = [arch_results[a]["eval_std"] for a in archs]
-
-    for a, pk, m, s in zip(archs, params_k, means, stds):
-        axes[1].scatter(pk, m, s=260, color=colors[a], edgecolors="black", linewidth=1.5, zorder=5)
-        axes[1].errorbar(pk, m, yerr=s, fmt="none", ecolor=colors[a], elinewidth=1.8, capsize=5, zorder=4)
-        axes[1].annotate(
-            f"{a.upper()}\n({pk:.1f}k params)",
-            xy=(pk, m),
-            xytext=(pk, m - 55 if m > 420 else m + 35),
-            ha="center",
-            fontsize=9.5,
-            fontweight="bold",
-            color=colors[a],
-        )
-
+    for a in archs:
+        pk = summ[a]["params"] / 1000.0
+        m, sd = summ[a]["test_mean"], summ[a]["test_sd_across_seeds"]
+        axes[1].scatter(pk, m, s=220, color=colors[a], edgecolors="black", linewidth=1.5, zorder=5)
+        axes[1].errorbar(pk, m, yerr=sd, fmt="none", ecolor=colors[a], elinewidth=1.8, capsize=5, zorder=4)
+        axes[1].annotate(f"{a.upper()}\n({pk:.1f}k)", xy=(pk, m), xytext=(pk, m - 70 if m > 300 else m + 45),
+                         ha="center", fontsize=9.5, fontweight="bold", color=colors[a])
     axes[1].axhline(195, color="gray", linestyle="--", linewidth=1.1)
     axes[1].axhline(500, color="black", linestyle=":", linewidth=1.2)
-    axes[1].set_xlim(0, max(params_k) * 1.25)
+    axes[1].set_xlim(0, max(summ[a]["params"] for a in archs) / 1000.0 * 1.25)
     axes[1].set_ylim(0, 560)
-    axes[1].set_title("B. Parameter Efficiency (Parsimony)", fontsize=12, fontweight="bold")
+    axes[1].set_title("B. Parameters vs. Test Return", fontsize=12, fontweight="bold")
     axes[1].set_xlabel("Trainable Parameters (Thousands)", fontsize=10.5)
-    axes[1].set_ylabel("Greedy Test Return (Mean ± SD)", fontsize=10.5)
+    axes[1].set_ylabel("Held-out Test Return (mean ± SD across seeds)", fontsize=10.5)
 
-    # Panel C: Bar Chart with Error Bars
-    bar_colors = [colors[a] for a in archs]
-    x_pos = np.arange(len(archs))
-    bars = axes[2].bar(x_pos, means, yerr=stds, capsize=7, color=bar_colors, alpha=0.88, edgecolor="black", width=0.5)
-    axes[2].axhline(500, color="black", linestyle=":", linewidth=1.3)
-    axes[2].set_xticks(x_pos)
-    axes[2].set_xticklabels([a.upper() for a in archs], fontsize=10.5, fontweight="bold")
-    axes[2].set_ylabel("Final Test Return (20-ep Mean ± SD)", fontsize=10.5)
-    axes[2].set_ylim(0, 565)
-    axes[2].set_title("C. Final Policy Mastery & Stability", fontsize=12, fontweight="bold")
+    _bar_with_seed_points(axes[2], [a.upper() for a in archs], [summ[a] for a in archs], [colors[a] for a in archs])
+    axes[2].set_ylabel(f"Held-out Test Return ({st['test_episodes']}-ep mean per seed)", fontsize=10.5)
+    axes[2].set_title(f"C. Test Return per Seed ({len(st['seeds'])} seeds)", fontsize=12, fontweight="bold")
 
-    for bar, m, s in zip(bars, means, stds):
-        axes[2].text(bar.get_x() + bar.get_width() / 2, m + s + 12, f"{m:.1f} ± {s:.1f}", ha="center", va="bottom", fontweight="bold", fontsize=9.5)
-
-    fig.suptitle("Neural Architecture Comparison: Depth vs. Width on CartPole-v1", fontsize=14, fontweight="bold", y=1.02)
+    fig.suptitle(f"Architecture Comparison: Depth vs. Width on CartPole-v1 ({st['episodes']} episodes, α = {st['lr']:g})",
+                 fontsize=14, fontweight="bold", y=1.02)
     plt.tight_layout()
     plt.savefig(save_path, dpi=300, bbox_inches="tight")
     plt.show()
+    plt.close(fig)
     print(f"📊 3-Panel architecture comparison saved to: {save_path}")

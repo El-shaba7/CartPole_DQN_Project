@@ -1,7 +1,11 @@
-torch
-gymnasium[classic-control]
-numpy
-matplotlib
-imageio
+# Minimum versions. Tested with: Python 3.13, torch 2.14.1, gymnasium 1.4.0, numpy 2.5.3,
+# matplotlib 3.11.2, pillow 13.0, imageio 2.38 (see outputs/experiment_results.json -> "versions").
+torch>=2.6
+gymnasium[classic-control]>=1.0
+numpy>=1.26
+matplotlib>=3.8
+pillow>=10.0
+imageio>=2.31
 jupyter
 ipykernel
+pytest>=8.0

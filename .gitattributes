@@ -1,0 +1,13 @@
+# Keep text files with LF endings in the repository so Windows checkouts do not show
+# whole-file line-ending diffs.
+*.py text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+*.ipynb text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+*.png binary
+*.gif binary
+*.pth binary
+*.docx binary
